@@ -1,11 +1,11 @@
 ---
 name: citas-readwise
-description: Use when Marko pide agregar citas, highlights o referencias de Readwise a una nota de la bóveda ("agrega citas", "busca citas pertinentes", "citas de Readwise para esta nota", "/citas-readwise"). Busca por contenido semántico con el MCP de Readwise y las embebe por ID de bloque, agrupadas por fuente, con titular y su comentario.
+description: Use when Marko pide agregar citas, highlights o referencias de Readwise a una nota de la bóveda ("agrega citas", "busca citas pertinentes", "citas de Readwise para esta nota", "/citas-readwise"). Busca por contenido semántico con el MCP de Readwise y agrega cada cita como nota al pie `[^Apellido-Año]`, con su comentario, el año de publicación y un enlace a la fuente original.
 ---
 
 # Citas de Readwise para una nota
 
-Encuentra highlights de Readwise pertinentes a una nota y los embebe al final, agrupados por fuente, con un titular breve sobre cada cita y el comentario de Marko debajo cuando existe.
+Encuentra highlights de Readwise pertinentes a una nota y los agrega al final como notas al pie: una lista de etiquetas `[^Apellido-Año]` antes del header de referencias y, debajo, una definición por cita con el texto, el comentario de Marko si existe y enlaces a la fuente original y a la nota de Readwise.
 
 **Insumos:** el contenido actual de la nota objetivo y, si lo hay, el mensaje que Marko agregue al invocar la skill (foco, ángulo, exclusiones, cantidad). El mensaje de Marko manda sobre lo que se infiere de la nota.
 
@@ -47,51 +47,74 @@ Priorizar, en este orden:
 
 Descartar citas redundantes (misma idea, menos concreta) y las que solo mencionan el tema de pasada. Cubrir todas las afirmaciones centrales, no solo una.
 
-## 5. Anclar los highlights
+## 5. Anclar los highlights y completar la fuente
 
 ```bash
 python3 -I "<bóveda>/.claude/skills/citas-readwise/scripts/anclar.py" <id1> <id2> ...
 ```
 
-Por cada ID, el script ubica la nota de `5. recursos/readwise/` con el encabezado `### id<ID>`, agrega `^xxxxxx` bajo la cita si no lo tiene (o reutiliza el existente) y devuelve `enlace`, `autor`, `titulo`, `block_id` y `comentario` (el comentario de Marko en cursiva bajo la cita; `""` si no hay). Los IDs que no están en la bóveda (Readwise sin sincronizar) se informan a Marko y se omiten. `--dry-run` muestra el resultado sin escribir.
+Por cada ID, el script ubica la nota de `5. recursos/readwise/` con el encabezado `### id<ID>`, agrega `^xxxxxx` bajo la cita si no lo tiene (o reutiliza el existente) y devuelve `enlace`, `autor`, `titulo`, `block_id`, `comentario` (el comentario de Marko en cursiva bajo la cita; `""` si no hay), `cita` (el texto, en una línea; en podcasts solo el resumen, sin la transcripción), `url` y `categoria`. Los IDs que no están en la bóveda (Readwise sin sincronizar) se informan a Marko y se omiten. `--dry-run` muestra el resultado sin escribir.
+
+Luego, **una vez por fuente** (no por cita), buscar el año de publicación y el enlace original:
+
+```bash
+python3 -I "<bóveda>/.claude/skills/citas-readwise/scripts/fuente.py" '[{"autor":…,"titulo":…,"url":…,"categoria":…}, …]'
+```
+
+Devuelve `anio`, `enlace` y `origen`. Busca en este orden: metadatos de la página original si hay `url` (`datePublished`, `article:published_time`, fecha del episodio en Snipd) y, para libros, Open Library (año de la primera edición y ficha de la obra como enlace).
+
+Readwise no exporta el año de publicación: el campo `date` de las notas es otra fecha y no sirve. Completar lo que falte y revisar lo que se encontró:
+
+- **Sin año**: completarlo con el conocimiento propio de Claude solo si hay confianza razonable; si no, buscar en la web (año y, si falta, enlace, p. ej. la versión pública de un artículo que llegó por correo).
+- **Año dudoso**: Open Library a veces da el año de otra edición (p. ej. *The Hidden Spring*: 2022 en vez de 2021). Si Claude sabe con seguridad que es otro, usar el correcto.
+- **Sin enlace**: libros sin ficha en Open Library → buscar la ficha por título y autor; artículos sin `url` → buscar el original en la web.
+- Todo año o enlace que no salga de `fuente.py` se informa a Marko en el reporte final para que lo verifique.
+- No usar `readwise.io/open/<id>` como enlace: solo funciona con la sesión de Marko iniciada.
 
 ## 6. Escribir en la nota
 
-Ubicación: **después del último header** de la nota (normalmente `### Referencias`), al final del archivo.
-
-Formato: un callout plegado por fuente, titulado `Autor - Título`, en orden alfabético por autor. Cada cita tiene tres partes:
-
-1. **Titular** en negrita y subrayado (`**<u>…</u>**`, no heading), en español, que resume la idea central en **máximo 10 palabras**.
-2. **Embed** de la cita por ID de bloque.
-3. **Comentario de Marko**, solo si el script devolvió `comentario` no vacío: copiado tal cual, en cursiva y resaltado (`==*…*==`). Si tiene varias líneas, envolver **cada línea** por separado con `==*…*==`, porque el resaltado no siempre se mantiene a través de un salto de línea.
+Formato (decisión de Marko, 2026-12-18): **sin callouts**. Cada cita es una nota al pie. Arriba del header de referencias va la lista de etiquetas; debajo, las definiciones.
 
 ```markdown
-> [!quote]- Ethan Mollick - Co-Existence
-> **<u>La fórmula: modelo más grande, más datos, más cómputo</u>**
-> ![[Ethan Mollick - co-existence#^9cc9ce]]
-> ==*Leyes de escala.*==
->
-> **<u>GPT-4 genérico superó a BloombergGPT, entrenado para finanzas</u>**
-> ![[Ethan Mollick - co-existence#^a2e8eb]]
-> ==*Un modelo generalista con más compute vence a uno especialista.*==
+- [^Anthropic-2026]
+- [^Seth-2021]
+- [^Solms-2021a]
+- [^Solms-2021b]
 
-> [!quote]- The Synthesis - The Jevons Machine
-> **<u>El costo de inferencia cae 50 veces por año</u>**
-> ![[The Synthesis - the jevons machine#^66b2cb]]
+### Referencias
+
+[^Anthropic-2026]: “As you read this sentence, … without our awareness.” — ==*Procesamiento consciente vs inconsciente.*== — [Fuente](https://www.anthropic.com/research/global-workspace) · [[anthropic.com - a global workspace in language models#^3f5985|Nota]]
+
+[^Seth-2021]: “I don’t agree. In my view, consciousness has more to do with being alive …” — [Fuente](https://openlibrary.org/works/OL25224018W) · [[Seth, Anil - being you#^95e8f8|Nota]]
 ```
 
-- El enlace usa el `enlace` que devuelve el script (basename del archivo), no el título.
-- El comentario se copia, no se embebe. Así no hace falta un segundo ID de bloque en Readwise, aunque la copia no se actualiza si Marko edita el comentario después.
-- Limpiar el título del callout: quitar sufijos como "from One Useful Thing", "| Every" o dominios (`antirez.com` → `antirez`) y acortar títulos muy largos.
-- Si ya existe un callout de esa fuente, agregar las citas nuevas dentro de él. Dentro de cada fuente, ordenar las citas según el hilo argumental de la nota.
-- Contar las palabras de cada titular antes de escribir (máximo 10).
-- Escribir con un script `python3 -I` que reemplace todo el bloque de callouts, o con Edit. No tocar el cuerpo de la nota.
+**Etiqueta** `[^Apellido-Año]`:
+- Apellido del primer autor con mayúscula inicial y su forma original (`LeDoux`, `Lewis-Kraus`). Dos autores: `Greene-Murphy`. Tres o más: el primero. Organización como autor: su nombre (`Anthropic`).
+- En artículos de revistas o diarios, el autor es la persona que lo firma, no el medio (*The New Yorker* → `Lewis-Kraus`). En podcasts, el invitado cuya idea se cita (`Sterling`, `Dehaene`), como Marko los nombra.
+- Sin espacios ni comas: Obsidian no reconoce `[^Harris, 2014]`. Solo letras, números y `-`.
+- Si no hay año, solo el apellido (`[^Sterling]`).
+- Varias citas de la misma fuente: `a`, `b`, `c` en el orden de la nota (`Solms-2021a`).
+
+**Lista**: una viñeta por cita, en orden alfabético por etiqueta, justo antes del header de referencias (normalmente `### Referencias`). Solo la etiqueta, sin texto adicional.
+
+**Definición** (una por cita, en el mismo orden, **separadas por una línea en blanco**: si van seguidas, Obsidian solo reconoce la primera):
+1. La cita entre comillas tipográficas “…”, tal cual (texto de `cita`).
+2. ` — ` y el comentario de Marko en `==*…*==`, solo si `comentario` no está vacío. Si tiene varias líneas, unirlas en una con cada línea envuelta por separado en `==*…*==`.
+3. ` — [Fuente](<enlace>) · [[<enlace de anclar.py>#^<block_id>|Nota]]`. El enlace a la nota de Readwise mantiene la conexión en el grafo de Obsidian; en el sitio web queda como texto, porque esas notas no se publican.
+
+Reglas:
+- Si la nota ya tiene citas de esta skill, agregar las nuevas a la lista y a las definiciones respetando el orden alfabético. Si una cita ya está, no duplicarla.
+- Si la nota tiene **callouts de citas del formato anterior** (`> [!quote]- Autor - Título` con embeds), convertirlos a este formato (cita, comentario, fuente) y avisar a Marko. Conservar sus definiciones de notas al pie propias (p. ej. `[^1]`) sin tocarlas.
+- No insertar referencias `[^…]` en el cuerpo de la nota: las pone Marko donde quiera citar.
+- Escribir con un script `python3 -I` que reemplace la lista y el bloque de definiciones, o con Edit. No tocar el resto del cuerpo de la nota.
 
 ## 7. Verificar y reportar
 
-- Enlaces sin resolver (debe dar `{}`):
+- Enlaces sin resolver (los nuevos no deben aparecer):
   `obsidian vault=Obsidian eval code="JSON.stringify(app.metadataCache.unresolvedLinks['<ruta de la nota>'])"`
-- Reportar a Marko en estilo breve: cuántas citas y fuentes se agregaron, una tabla corta (fuente → titulares o qué aporta), los contrapesos incluidos, lo que se buscó y no se encontró en Readwise, y un siguiente paso concreto.
+- Notas al pie que Obsidian reconoce (deben estar todas las etiquetas):
+  `obsidian vault=Obsidian eval code="(app.metadataCache.getCache('<ruta de la nota>').footnotes||[]).map(f=>f.id).join(' ')"`
+- Reportar a Marko en estilo breve: cuántas citas y fuentes se agregaron, una tabla corta (etiqueta → qué aporta), los contrapesos incluidos, **los años o enlaces que completó Claude y no un script** (para que los verifique), lo que se buscó y no se encontró en Readwise, y un siguiente paso concreto.
 
 ## Errores que evitar
 
@@ -100,5 +123,9 @@ Formato: un callout plegado por fuente, titulado `Autor - Título`, en orden alf
 | Escribir en la nota equivocada | Confirmar la nota activa cuando difiere del contexto (paso 1) |
 | `grep` por palabras clave y filtro por autor | Búsqueda semántica amplia, filtrar después de leer |
 | Elegir citas que solo calzan con el párrafo | Priorizar evidencia y ejemplos; incluir contrapesos |
-| Embeber por heading `#id…` | Embeber por bloque `#^xxxxxx`, para que se vea solo la cita |
-| Agregar citas que la nota ya tiene | Revisar los `#^id` existentes antes de seleccionar |
+| Enlazar a la nota de Readwise por heading `#id…` | Enlazar por bloque `#^xxxxxx` |
+| Agregar citas que la nota ya tiene | Revisar los `#^id` y las etiquetas existentes antes de seleccionar |
+| Definiciones de notas al pie en líneas seguidas | Separarlas con una línea en blanco |
+| Etiquetas con espacios o comas (`[^Harris, 2014]`) | `[^Harris-2014]` |
+| Usar el `date` de la nota de Readwise como año | Año de publicación vía `fuente.py`, web o conocimiento, informado |
+| Insertar `[^…]` en el cuerpo de la nota | Solo la lista y las definiciones; las referencias en el texto las pone Marko |

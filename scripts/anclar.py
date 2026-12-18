@@ -10,8 +10,9 @@ el blockquote de la cita y, si no tiene ID de bloque, agrega debajo una línea
 en blanco y `^xxxxxx` (6 caracteres hex). Si ya tiene uno, lo reutiliza.
 
 Imprime JSON con, por cada ID: archivo, nombre de enlace (basename sin .md),
-autor, título, block_id, si fue creado y el comentario de Marko (bloque en
-cursiva bajo la cita; "" si no hay). Los IDs que no están en la bóveda
+autor, título, block_id, si fue creado, el comentario de Marko (bloque en
+cursiva bajo la cita; "" si no hay), el texto de la cita, y la url y la
+categoría de la fuente según el frontmatter. Los IDs que no están en la bóveda
 salen con "error".
 """
 import json
@@ -47,7 +48,7 @@ def frontmatter(lines):
         for line in lines[1:]:
             if line.strip() == "---":
                 break
-            m = re.match(r"(title|author):\s*(.*)", line)
+            m = re.match(r"(title|author|url|category):\s*(.*)", line)
             if m:
                 meta[m.group(1)] = m.group(2).strip()
     return meta
@@ -74,13 +75,19 @@ def anchor(path, hid, dry):
     while j < len(lines) and lines[j].strip() == "":
         j += 1
     if j < len(lines) and BLOCK_RE.fullmatch(lines[j].strip()):
-        return lines, lines[j].strip()[1:], False, comment_after(lines, j + 1)
+        return lines, lines[j].strip()[1:], False, comment_after(lines, j + 1), quote(lines[start:end])
     bid = secrets.token_hex(3)
     lines[end:end] = ["", "^" + bid]
     if not dry:
         with open(path, "w", encoding="utf-8") as fh:
             fh.write("\n".join(lines))
-    return lines, bid, True, comment_after(lines, end + 2)
+    return lines, bid, True, comment_after(lines, end + 2), quote(lines[start:end])
+
+
+def quote(block):
+    """Texto de la cita en una línea. En podcasts (Snipd) queda solo el resumen, sin la transcripción."""
+    text = " ".join(l[1:].strip() for l in block if l.startswith(">")).strip()
+    return text.split(" Transcript:")[0].strip()
 
 
 def comment_after(lines, i):
@@ -120,7 +127,7 @@ def main():
             out[hid] = {"error": "no está en la bóveda (¿falta sincronizar Readwise?)"}
             continue
         try:
-            lines, bid, created, note = anchor(path, hid, dry)
+            lines, bid, created, note, cita = anchor(path, hid, dry)
         except Exception as exc:  # noqa: BLE001
             out[hid] = {"error": str(exc), "archivo": os.path.relpath(path, VAULT)}
             continue
@@ -134,6 +141,9 @@ def main():
             "block_id": bid,
             "creado": created,
             "comentario": note,
+            "cita": cita,
+            "url": meta.get("url", ""),
+            "categoria": meta.get("category", ""),
         }
     print(json.dumps(out, ensure_ascii=False, indent=1))
 

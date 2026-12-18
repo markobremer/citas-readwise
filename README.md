@@ -2,7 +2,7 @@
 
 Skill de [Claude Code](https://claude.com/claude-code) para agregar citas de Readwise a una nota de Obsidian.
 
-Busca highlights pertinentes a la nota con el MCP de Readwise (búsqueda semántica, en inglés y español), selecciona priorizando evidencia, ejemplos y contrapesos, y los embebe al final de la nota por ID de bloque, en un callout plegado por fuente, con un titular breve y el comentario propio del highlight.
+Busca highlights pertinentes a la nota con el MCP de Readwise (búsqueda semántica, en inglés y español), selecciona priorizando evidencia, ejemplos y contrapesos, y los agrega como notas al pie `[^Apellido-Año]`: una lista de etiquetas antes del header de referencias y, debajo, la cita, el comentario propio del highlight y enlaces a la fuente original y a la nota de Readwise. El año de publicación y el enlace original los busca `scripts/fuente.py` (metadatos de la página, Snipd, Open Library), porque Readwise no los exporta.
 
 ## Requisitos
 
@@ -18,10 +18,11 @@ Copia la carpeta en `<bóveda>/.claude/skills/citas-readwise/`. El script `scrip
 
 En una sesión de Claude Code dentro de la bóveda: `/citas-readwise` o "agrega citas de Readwise a esta nota".
 
-`anclar.py` también se puede usar solo:
+`anclar.py` y `fuente.py` también se pueden usar solos:
 
 ```bash
 python3 -I scripts/anclar.py <id_highlight> [...] [--dry-run]
+python3 -I scripts/fuente.py '[{"autor": "…", "titulo": "…", "url": "…", "categoria": "books"}]'
 ```
 
 ## Licencia
